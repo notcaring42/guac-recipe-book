@@ -19,7 +19,7 @@ dotnet run --project recipe-book-api --launch-profile https  # https://localhost
 dotnet test
 ```
 
-Tests live in `recipe-book-api.Tests/` (xUnit). Unit tests cover `User`, the auth DTOs, `AuthCookie` and `AdminSeeder` against an in-memory SQLite database (`TestDb`); `AuthEndpointTests` runs the real app via `WebApplicationFactory` against a temporary SQLite file. Tests run serially because they set the `GUAC_ADMIN_PWD` environment variable. No linter or formatter is configured.
+Tests live in `recipe-book-api.Tests/` (xUnit). Unit tests cover `User`, the auth DTOs, `AuthCookie` and `AdminSeeder` against an in-memory SQLite database (`TestDb`); `AuthEndpointTests` and `LogEndpointTests` run the real app via `WebApplicationFactory` against a temporary SQLite file. Tests run serially because they set the `GUAC_ADMIN_PWD` environment variable. No linter or formatter is configured.
 
 ## Architecture
 
@@ -50,6 +50,12 @@ Cookie authentication (`recipe-book.auth` cookie); passwords are hashed with ASP
 ```bash
 GUAC_ADMIN_PWD='...' dotnet run --project recipe-book-api
 ```
+
+## Food logs
+
+- A `Log` is one meal (`Breakfast`, `Lunch`, `Dinner`, `Snacks`) on one date; a unique index allows only one per date and type. Logs are shared by all users, not owned by one.
+- A `LogEntry` links a `Log` to a `Food` with a quantity and `Unit`. Deleting a log deletes its entries; deleting a food that is in use returns `409`.
+- `Food.Calories` is per serving (`ServingQuantity` + `ServingUnit`). Units convert only within the same kind (weight, volume, count; see `Models/Unit.cs`), and entries whose unit can't convert to the food's serving unit are rejected.
 
 ## Database
 

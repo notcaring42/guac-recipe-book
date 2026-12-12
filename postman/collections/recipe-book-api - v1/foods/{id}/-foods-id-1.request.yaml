@@ -1,0 +1,9 @@
+$kind: http-request
+name: /foods/:id
+url: "{{baseUrl}}/foods/:id"
+method: DELETE
+pathVariables:
+  id: "0"
+settings: {}
+examples: ./.resources/-foods-id-1.resources/examples
+order: 2000

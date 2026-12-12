@@ -1,0 +1,5 @@
+$kind: collection
+name: recipe-book-api | v1
+description: ""
+variables:
+  baseUrl: http://localhost:5007

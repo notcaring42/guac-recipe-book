@@ -1,0 +1,9 @@
+$kind: http-request
+name: /foods/:id
+url: "{{baseUrl}}/foods/:id"
+method: GET
+pathVariables:
+  id: "0"
+settings: {}
+examples: ./.resources/-foods-id.resources/examples
+order: 1000
