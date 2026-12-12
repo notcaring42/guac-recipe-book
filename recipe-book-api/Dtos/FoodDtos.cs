@@ -1,6 +1,9 @@
+using recipe_book_api.Models;
+
 namespace recipe_book_api.Dtos;
 
-public record CreateFoodRequest(string Name, int Calories)
+// Calories are per serving, e.g. 120 calories per 30 grams.
+public record CreateFoodRequest(string Name, int Calories, decimal? ServingQuantity, Unit? ServingUnit)
 {
     public const int NameMaxLength = 200;
 
@@ -23,8 +26,15 @@ public record CreateFoodRequest(string Name, int Calories)
             errors[nameof(Calories)] = ["Calories cannot be negative."];
         }
 
+        errors.ValidateQuantity(nameof(ServingQuantity), ServingQuantity);
+        errors.ValidateUnit(nameof(ServingUnit), ServingUnit);
+
         return errors;
     }
 }
 
-public record FoodResponse(int Id, string Name, int Calories);
+public record FoodResponse(int Id, string Name, int Calories, decimal ServingQuantity, Unit ServingUnit)
+{
+    public static FoodResponse From(Food food) =>
+        new(food.Id, food.Name, food.Calories, food.ServingQuantity, food.ServingUnit);
+}

@@ -213,14 +213,15 @@ app.MapPost("/foods", async (CreateFoodRequest request, RecipeBookContext db) =>
     var food = new Food
     {
         Name = request.Name.Trim(),
-        Calories = request.Calories
+        Calories = request.Calories,
+        ServingQuantity = request.ServingQuantity!.Value,
+        ServingUnit = request.ServingUnit!.Value
     };
 
     db.Foods.Add(food);
     await db.SaveChangesAsync();
 
-    var response = new FoodResponse(food.Id, food.Name, food.Calories);
-    return Results.Created($"/foods/{food.Id}", response);
+    return Results.Created($"/foods/{food.Id}", FoodResponse.From(food));
 });
 
 app.MapGet("/foods/{id:int}", async (int id, RecipeBookContext db) =>
@@ -228,7 +229,7 @@ app.MapGet("/foods/{id:int}", async (int id, RecipeBookContext db) =>
     var food = await db.Foods.FindAsync(id);
     return food is null
         ? Results.NotFound()
-        : Results.Ok(new FoodResponse(food.Id, food.Name, food.Calories));
+        : Results.Ok(FoodResponse.From(food));
 });
 
 app.MapDelete("/foods/{id:int}", async (int id, RecipeBookContext db) =>
@@ -239,7 +240,133 @@ app.MapDelete("/foods/{id:int}", async (int id, RecipeBookContext db) =>
         return Results.NotFound();
     }
 
+    if (await db.LogEntries.AnyAsync(entry => entry.FoodId == id))
+    {
+        return Results.Problem(
+            detail: "This food is used by one or more log entries.",
+            statusCode: StatusCodes.Status409Conflict);
+    }
+
     db.Foods.Remove(food);
+    await db.SaveChangesAsync();
+    return Results.NoContent();
+});
+
+app.MapPost("/logs", async (CreateLogRequest request, RecipeBookContext db) =>
+{
+    var errors = request.Validate();
+    if (errors.Count > 0)
+    {
+        return Results.ValidationProblem(errors);
+    }
+
+    var log = new Log
+    {
+        Date = request.Date!.Value,
+        Type = request.Type!.Value
+    };
+
+    db.Logs.Add(log);
+
+    try
+    {
+        await db.SaveChangesAsync();
+    }
+    catch (DbUpdateException ex) when (RecipeBookContext.IsUniqueViolation(ex))
+    {
+        return Results.Problem(
+            detail: $"A {log.Type} log already exists for {log.Date:yyyy-MM-dd}.",
+            statusCode: StatusCodes.Status409Conflict);
+    }
+
+    return Results.Created($"/logs/{log.Id}", LogResponse.From(log));
+});
+
+app.MapGet("/logs/{id:int}", async (int id, RecipeBookContext db) =>
+{
+    var log = await db.Logs
+        .AsNoTracking()
+        .Include(log => log.Entries)
+        .ThenInclude(entry => entry.Food)
+        .FirstOrDefaultAsync(log => log.Id == id);
+
+    return log is null ? Results.NotFound() : Results.Ok(LogResponse.From(log));
+});
+
+app.MapDelete("/logs/{id:int}", async (int id, RecipeBookContext db) =>
+{
+    var log = await db.Logs.FindAsync(id);
+    if (log is null)
+    {
+        return Results.NotFound();
+    }
+
+    db.Logs.Remove(log);
+    await db.SaveChangesAsync();
+    return Results.NoContent();
+});
+
+app.MapPost("/logs/{logId:int}/entries", async (int logId, CreateLogEntryRequest request, RecipeBookContext db) =>
+{
+    var errors = request.Validate();
+    if (errors.Count > 0)
+    {
+        return Results.ValidationProblem(errors);
+    }
+
+    if (!await db.Logs.AnyAsync(log => log.Id == logId))
+    {
+        return Results.NotFound();
+    }
+
+    var food = await db.Foods.FindAsync(request.FoodId!.Value);
+    if (food is null)
+    {
+        errors[nameof(request.FoodId)] = [$"Food {request.FoodId} does not exist."];
+        return Results.ValidationProblem(errors);
+    }
+
+    var unit = request.Unit!.Value;
+    if (!unit.CanConvertTo(food.ServingUnit))
+    {
+        errors[nameof(request.Unit)] =
+            [$"{unit} cannot be converted to {food.ServingUnit}, the serving unit of {food.Name}."];
+        return Results.ValidationProblem(errors);
+    }
+
+    var entry = new LogEntry
+    {
+        LogId = logId,
+        Food = food,
+        Quantity = request.Quantity!.Value,
+        Unit = unit
+    };
+
+    db.LogEntries.Add(entry);
+    await db.SaveChangesAsync();
+
+    return Results.Created($"/logs/{logId}/entries/{entry.Id}", LogEntryResponse.From(entry));
+});
+
+app.MapGet("/logs/{logId:int}/entries/{id:int}", async (int logId, int id, RecipeBookContext db) =>
+{
+    var entry = await db.LogEntries
+        .AsNoTracking()
+        .Include(entry => entry.Food)
+        .FirstOrDefaultAsync(entry => entry.Id == id && entry.LogId == logId);
+
+    return entry is null ? Results.NotFound() : Results.Ok(LogEntryResponse.From(entry));
+});
+
+app.MapDelete("/logs/{logId:int}/entries/{id:int}", async (int logId, int id, RecipeBookContext db) =>
+{
+    var entry = await db.LogEntries.FirstOrDefaultAsync(entry => entry.Id == id && entry.LogId == logId);
+    if (entry is null)
+    {
+        return Results.NotFound();
+    }
+
+    db.LogEntries.Remove(entry);
     await db.SaveChangesAsync();
     return Results.NoContent();
 });

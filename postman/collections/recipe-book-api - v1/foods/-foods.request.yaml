@@ -1,0 +1,19 @@
+$kind: http-request
+name: /foods
+description: ""
+url: "{{baseUrl}}/foods"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "string",
+      "calories": "-0",
+      "servingQuantity": "0.2",
+      "servingUnit": "FluidOunce"
+    }
+settings: {}
+examples: .resources/-foods.resources/examples
+order: 2000

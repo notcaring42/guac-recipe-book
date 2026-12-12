@@ -12,6 +12,15 @@ public class RecipeBookContext : DbContext
 
     public DbSet<Food> Foods => Set<Food>();
     public DbSet<User> Users => Set<User>();
+    public DbSet<Log> Logs => Set<Log>();
+    public DbSet<LogEntry> LogEntries => Set<LogEntry>();
+
+    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+    {
+        // Store enum names rather than numbers so reordering an enum can't change existing rows.
+        configurationBuilder.Properties<LogType>().HaveConversion<string>();
+        configurationBuilder.Properties<Unit>().HaveConversion<string>();
+    }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -23,6 +32,16 @@ public class RecipeBookContext : DbContext
             // case-insensitive for all scripts (SQLite's NOCASE only folds A-Z).
             user.HasIndex(u => u.NormalizedUsername).IsUnique();
         });
+
+        modelBuilder.Entity<Log>()
+            .HasIndex(log => new { log.Date, log.Type })
+            .IsUnique();
+
+        // Deleting a food must not silently remove it from past logs.
+        modelBuilder.Entity<LogEntry>()
+            .HasOne(entry => entry.Food)
+            .WithMany()
+            .OnDelete(DeleteBehavior.Restrict);
     }
 
     /// <summary>True when the save failed because a UNIQUE constraint was violated.</summary>
